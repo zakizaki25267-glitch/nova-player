@@ -20,7 +20,7 @@ form{max-width:420px;margin:30px auto;display:grid;gap:12px}
 const $=s=>document.querySelector(s),main=$('main'),nav=$('nav');
 let acc=JSON.parse(localStorage.getItem('acc')||'null'),m3u=null,tab='live';
 const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
-const text=async u=>{const r=await fetch(u);if(!r.ok)throw Error(r.status);return r.text()};
+const text=async u=>{const r=await fetch(u,{headers:{'User-Agent':'IPTVSmartersPlayer'}});if(!r.ok)throw Error('HTTP '+r.status);return r.text()};
 const api=async q=>JSON.parse(await text(`${acc.host}/player_api.php?username=${encodeURIComponent(acc.user)}&password=${encodeURIComponent(acc.pass)}${q}`));
 const stream=(kind,id,ext)=>`${acc.host}/${kind}/${encodeURIComponent(acc.user)}/${encodeURIComponent(acc.pass)}/${id}.${ext}`;
 const play=(u,n)=>window.Player?Player.play(u,n):window.open(u);
@@ -63,13 +63,15 @@ const items=acc.m3u?[['live','القنوات']]:[['live','مباشر'],['movie',
 for(const[k,l]of items)nav.append(el('button',{textContent:l,className:k==tab?'on':'',onclick:()=>show(k)}));
 nav.append(el('button',{textContent:'تغيير الاشتراك',onclick:login}))}
 
-function login(){view=null;const f=(p,t='text')=>el('input',{placeholder:p,type:t,dir:'ltr'});
+function login(){view=null;const f=(p,t='text')=>el('input',{placeholder:p,type:t,dir:'ltr',autocapitalize:'off',autocomplete:'off',spellcheck:false});
 const h=f('http://server:port'),u=f('username'),p=f('password','password'),m=f('M3U link'),msg=el('p');
-const save=async a=>{acc=a;m3u=null;msg.textContent='جاري الاتصال…';try{if(a.m3u){m3u=parse(await text(a.m3u));if(!m3u.length)throw 0}else if(!(await api('')).user_info?.auth)throw 0;
-localStorage.setItem('acc',JSON.stringify(a));show('live')}catch{acc=null;msg.textContent='فشل الاتصال، راجع المعلومات'}};
+const save=async a=>{acc=a;m3u=null;msg.textContent='جاري الاتصال…';try{if(a.m3u){m3u=parse(await text(a.m3u));if(!m3u.length)throw 0}else{let d;try{d=await api('')}catch(e){throw e instanceof SyntaxError?Error('الرد ليس من سيرفر Xtream، راجع رابط السيرفر'):e}if(!Number(d.user_info?.auth))throw Error('اسم المستخدم أو كلمة السر خطأ');if(d.user_info.status&&d.user_info.status!='Active')throw Error('حالة الاشتراك: '+d.user_info.status)}
+localStorage.setItem('acc',JSON.stringify(a));show('live')}catch(e){acc=null;msg.textContent='فشل الاتصال: '+(e?.message||'القائمة فارغة أو غير صحيحة')}};
+const url=v=>{v=v.trim();return v&&!/^https?:\/\//i.test(v)?'http://'+v:v};
+const xtream=()=>{let v=url(h.value),us=u.value.trim(),pw=p.value.trim();try{const x=new URL(v);us=us||x.searchParams.get('username')||'';pw=pw||x.searchParams.get('password')||'';v=x.origin}catch{}return{host:v,user:us,pass:pw}};
 menu();main.replaceChildren(el('form',{onsubmit:e=>e.preventDefault()},el('h3',{textContent:'Xtream'}),h,u,p,
-el('button',{textContent:'دخول',onclick:()=>save({host:h.value.trim().replace(/\/+$/,''),user:u.value.trim(),pass:p.value.trim()})}),
-el('h3',{textContent:'أو M3U'}),m,el('button',{textContent:'تحميل القائمة',onclick:()=>save({m3u:m.value.trim()})}),msg))}
+el('button',{textContent:'دخول',onclick:()=>save(xtream())}),
+el('h3',{textContent:'أو M3U'}),m,el('button',{textContent:'تحميل القائمة',onclick:()=>save({m3u:url(m.value)})}),msg))}
 
 onkeydown=e=>{const d={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(!d)return;const c=document.activeElement;if(d[0]&&c.tagName=='INPUT')return;
 const a=c.getBoundingClientRect();let best,s=1e9;for(const x of document.querySelectorAll('button,input')){if(x==c)continue;const b=x.getBoundingClientRect(),
