@@ -1,0 +1,79 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nova</title><style>
+*{box-sizing:border-box;margin:0}body{background:radial-gradient(at 80% 0,#1d1850,#07070d 60%) fixed;color:#fff;font-family:sans-serif;min-height:100vh}
+nav{position:sticky;top:0;display:flex;gap:8px;align-items:center;padding:12px 4vw;background:#07070dee;overflow-x:auto;z-index:2}
+nav b{font-size:1.5rem;color:#ffb52e;margin-inline-end:12px}
+button,input{font:inherit;color:inherit;border:2px solid #ffffff22;background:#ffffff12;border-radius:12px;padding:10px 16px;white-space:nowrap}
+input{width:100%}.on{background:#fff;color:#000}
+:focus{outline:none;border-color:#ffb52e!important;box-shadow:0 0 16px #ffb52e88}
+main{padding:0 4vw 40px}h3{margin:20px 0 6px}
+.row{display:flex;gap:14px;overflow-x:auto;padding:10px}.grid{display:flex;flex-wrap:wrap;gap:14px;padding:10px}
+.card{flex:0 0 170px;height:130px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;overflow:hidden;background:linear-gradient(145deg,#232050,#12121f)}
+.poster{height:250px}.card img{max-width:100%;flex:1;min-height:0;object-fit:contain}.card span{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:.85rem}
+.card:focus{transform:scale(1.07)}
+form{max-width:420px;margin:30px auto;display:grid;gap:12px}
+#intro{position:fixed;inset:0;z-index:9;display:grid;place-content:center;text-align:center;background:#05050a;animation:out .6s 3s forwards}
+#intro h1{font-size:18vmin;letter-spacing:.15em;background:linear-gradient(90deg,#ffb52e,#ff4d8d,#6c5cff);-webkit-background-clip:text;color:transparent;animation:in 1.6s both}
+#intro i{height:4px;background:#ffb52e;animation:line 2.6s both}
+@keyframes in{from{opacity:0;transform:scale(1.6);filter:blur(20px)}}@keyframes line{from{width:0}to{width:100%}}@keyframes out{to{opacity:0;visibility:hidden}}
+@media(max-width:600px){.card{flex-basis:130px}.poster{height:200px}}
+</style></head><body><div id="intro"><h1>NOVA</h1><i></i></div><nav></nav><main></main><script>
+const $=s=>document.querySelector(s),main=$('main'),nav=$('nav');
+let acc=JSON.parse(localStorage.getItem('acc')||'null'),m3u=null,tab='live';
+const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
+const text=async u=>{const r=await fetch(u);if(!r.ok)throw Error(r.status);return r.text()};
+const api=async q=>JSON.parse(await text(`${acc.host}/player_api.php?username=${encodeURIComponent(acc.user)}&password=${encodeURIComponent(acc.pass)}${q}`));
+const stream=(kind,id,ext)=>`${acc.host}/${kind}/${encodeURIComponent(acc.user)}/${encodeURIComponent(acc.pass)}/${id}.${ext}`;
+const play=(u,n)=>window.Player?Player.play(u,n):window.open(u);
+const TYPES={live:['get_live_categories','get_live_streams'],movie:['get_vod_categories','get_vod_streams'],series:['get_series_categories','get_series']};
+
+function parse(s){const out=[];let c=null;for(let l of s.split(/\r?\n/)){l=l.trim();
+if(l.startsWith('#EXTINF')){const a=k=>(l.match(new RegExp(k+'="([^"]*)"'))||[])[1];
+c={name:l.replace(/[\w-]+="[^"]*"/g,'').split(',').slice(1).join(',').trim(),logo:a('tvg-logo'),group:a('group-title')||'قنوات'}}
+else if(c&&l&&!l.startsWith('#')){c.url=l;out.push(c);c=null}}return out}
+
+async function load(type){
+if(acc.m3u){m3u=m3u||parse(await text(acc.m3u));const g=new Map();
+for(const i of m3u){if(!g.has(i.group))g.set(i.group,[]);g.get(i.group).push({...i,open:()=>play(i.url,i.name)})}return[...g]}
+const[cats,list]=await Promise.all(TYPES[type].map(a=>api('&action='+a)));
+return cats.map(c=>[c.category_name,list.filter(x=>x.category_id==c.category_id).map(x=>({name:x.name,logo:x.stream_icon||x.cover,
+open:()=>type=='live'?play(stream('live',x.stream_id,'ts'),x.name):type=='movie'?play(stream('movie',x.stream_id,x.container_extension||'mp4'),x.name):go(()=>seasons(x))}))]).filter(c=>c[1].length)}
+
+const card=i=>{const b=el('button',{className:'card'+(tab=='live'?'':' poster'),onclick:i.open});
+if(i.logo)b.append(el('img',{src:i.logo,loading:'lazy',onerror(){this.remove()}}));b.append(el('span',{textContent:i.name}));return b};
+function grid(title,items,n=120){const g=el('div',{className:'grid'},...items.slice(0,n).map(card));main.replaceChildren(el('h3',{textContent:title}),g);
+if(items.length>n)main.append(el('button',{textContent:'المزيد',onclick:()=>grid(title,items,n+120)}));g.firstChild?.focus()}
+let view;function go(f){history.pushState(1,'');f()}
+onpopstate=()=>view&&show(tab);
+
+async function seasons(s){main.replaceChildren('جاري التحميل…');try{const d=await api('&action=get_series_info&series_id='+s.series_id);main.replaceChildren(el('h3',{textContent:s.name}));
+for(const[n,eps]of Object.entries(d.episodes||{}))main.append(el('h3',{textContent:'الموسم '+n}),el('div',{className:'row'},...eps.map(e=>el('button',{textContent:e.title||'حلقة '+e.episode_num,onclick:()=>play(stream('series',e.id,e.container_extension||'mp4'),e.title)}))));
+main.querySelector('button')?.focus()}catch{main.replaceChildren('تعذّر التحميل')}}
+
+async function show(t){tab=t;view=t;menu();main.replaceChildren('جاري التحميل…');
+try{const cats=await load(t);if(tab!=t)return;
+const q=el('input',{placeholder:'ابحث ثم اضغط Enter',onkeydown:e=>{if(e.key=='Enter'&&q.value)go(()=>grid('نتائج البحث',cats.flatMap(c=>c[1]).filter(i=>i.name.toLowerCase().includes(q.value.toLowerCase()))))}});
+const box=el('div');let n=0;const more=el('button',{textContent:'أقسام أخرى'});
+const add=()=>{for(const[name,items]of cats.slice(n,n+=10)){const r=el('div',{className:'row'},...items.slice(0,25).map(card));
+if(items.length>25)r.append(el('button',{className:'card',textContent:'عرض الكل ('+items.length+')',onclick:()=>go(()=>grid(name,items))}));box.append(el('h3',{textContent:name}),r)}if(n>=cats.length)more.remove()};
+more.onclick=add;main.replaceChildren(el('p',{},q),box,more);add();box.querySelector('.card')?.focus()}
+catch(e){main.replaceChildren(el('p',{textContent:'تعذّر التحميل، راجع الرابط والمعلومات. '+e.message}))}}
+
+function menu(){nav.replaceChildren(el('b',{textContent:'NOVA'}));if(!acc)return;
+const items=acc.m3u?[['live','القنوات']]:[['live','مباشر'],['movie','أفلام'],['series','مسلسلات']];
+for(const[k,l]of items)nav.append(el('button',{textContent:l,className:k==tab?'on':'',onclick:()=>show(k)}));
+nav.append(el('button',{textContent:'تغيير الاشتراك',onclick:login}))}
+
+function login(){view=null;const f=(p,t='text')=>el('input',{placeholder:p,type:t,dir:'ltr'});
+const h=f('http://server:port'),u=f('username'),p=f('password','password'),m=f('M3U link'),msg=el('p');
+const save=async a=>{acc=a;m3u=null;msg.textContent='جاري الاتصال…';try{if(a.m3u){m3u=parse(await text(a.m3u));if(!m3u.length)throw 0}else if(!(await api('')).user_info?.auth)throw 0;
+localStorage.setItem('acc',JSON.stringify(a));show('live')}catch{acc=null;msg.textContent='فشل الاتصال، راجع المعلومات'}};
+menu();main.replaceChildren(el('form',{onsubmit:e=>e.preventDefault()},el('h3',{textContent:'Xtream'}),h,u,p,
+el('button',{textContent:'دخول',onclick:()=>save({host:h.value.trim().replace(/\/+$/,''),user:u.value.trim(),pass:p.value.trim()})}),
+el('h3',{textContent:'أو M3U'}),m,el('button',{textContent:'تحميل القائمة',onclick:()=>save({m3u:m.value.trim()})}),msg))}
+
+onkeydown=e=>{const d={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(!d)return;const c=document.activeElement;if(d[0]&&c.tagName=='INPUT')return;
+const a=c.getBoundingClientRect();let best,s=1e9;for(const x of document.querySelectorAll('button,input')){if(x==c)continue;const b=x.getBoundingClientRect(),
+dx=b.x+b.width/2-a.x-a.width/2,dy=b.y+b.height/2-a.y-a.height/2,f=dx*d[0]+dy*d[1];if(f<5)continue;const v=f+Math.abs(d[0]?dy:dx)*3;if(v<s){s=v;best=x}}
+if(best){e.preventDefault();best.focus();best.scrollIntoView({block:'center',inline:'center'})}};
+acc?show('live'):login();
+</script></body></html>
